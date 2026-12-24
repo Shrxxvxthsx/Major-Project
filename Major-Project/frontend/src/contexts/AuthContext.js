@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { authApi, setToken, getToken } from '@/lib/api';
+import { authApi, setToken, getToken, warmApi } from '@/lib/api';
 
 const AuthContext = createContext(null);
 
@@ -8,7 +8,11 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   const loadMe = useCallback(async () => {
-    if (!getToken()) { setLoading(false); return; }
+    if (!getToken()) {
+      setLoading(false);
+      warmApi().catch((error) => console.warn('Backend warm-up failed', error));
+      return;
+    }
     try {
       const me = await authApi.me();
       setUser(me);

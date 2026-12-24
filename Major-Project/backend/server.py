@@ -135,7 +135,14 @@ def _extract_json_from_text(raw_text: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def call_gemini_api(system_prompt: str, user_prompt: str, image_base64: Optional[str] = None, temperature: float = 0.2, max_tokens: int = 400) -> Optional[str]:
+def call_gemini_api(
+    system_prompt: str,
+    user_prompt: str,
+    image_base64: Optional[str] = None,
+    temperature: float = 0.2,
+    max_tokens: int = 400,
+    timeout: int = 25,
+) -> Optional[str]:
     if not GEMINI_API_KEY:
         return None
 
@@ -153,7 +160,7 @@ def call_gemini_api(system_prompt: str, user_prompt: str, image_base64: Optional
         'generationConfig': {'temperature': temperature, 'maxOutputTokens': max_tokens},
     }
     try:
-        resp = requests.post(url, json=payload, timeout=25)
+        resp = requests.post(url, json=payload, timeout=timeout)
         if resp.status_code != 200:
             logger.warning('Gemini API error %s: %s', resp.status_code, resp.text[:400])
             return None
@@ -992,7 +999,15 @@ async def describe_image_with_vision(image_base64: str) -> str:
                 'Do not say "The image shows"; begin directly with the issue description.'
             )
             text_prompt = 'Describe the civic issue visible in this image:'
-            response = call_gemini_api(system_prompt, text_prompt, b64_clean, temperature=0.3, max_tokens=160)
+            response = await asyncio.to_thread(
+                call_gemini_api,
+                system_prompt,
+                text_prompt,
+                b64_clean,
+                temperature=0.3,
+                max_tokens=160,
+                timeout=8,
+            )
             if response:
                 return response
         except Exception as exc:
@@ -1032,8 +1047,13 @@ async def describe_image_with_vision(image_base64: str) -> str:
                 'HTTP-Referer': 'https://civicpulse.org',
                 'X-Title': 'CivicPulse Smart City Platform',
             }
-            resp = _req.post('https://openrouter.ai/api/v1/chat/completions',
-                             headers=headers, json=payload, timeout=18)
+            resp = await asyncio.to_thread(
+                _req.post,
+                'https://openrouter.ai/api/v1/chat/completions',
+                headers=headers,
+                json=payload,
+                timeout=8,
+            )
             if resp.status_code == 200:
                 content = resp.json()['choices'][0]['message']['content'].strip()
                 if content:
@@ -1043,9 +1063,11 @@ async def describe_image_with_vision(image_base64: str) -> str:
 
     # ── 3. Local civic vision detector ─────────────────────────────────────
     try:
-        from vision.civic_yolo import detect_image_defects
+        def detect_locally():
+            from vision.civic_yolo import detect_image_defects
+            return detect_image_defects(b64_clean)
 
-        vision = detect_image_defects(b64_clean)
+        vision = await asyncio.to_thread(detect_locally)
         if vision.has_visual_evidence and vision.detected_problem != 'unknown':
             descriptions = {
                 'vehicle_accident': 'A vehicle collision is visible, with damaged cars overlapping in the roadway and an immediate public-safety risk.',

@@ -81,18 +81,29 @@ class SupabaseCollection:
         self.client = client
         self.name = name
 
-    def _rows(self) -> List[Dict[str, Any]]:
-        response = self.client.table('civic_documents').select('id,data').eq('collection', self.name).execute()
+    def _rows(self, query: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        request = self.client.table('civic_documents').select('id,data').eq('collection', self.name)
+        for key, value in (query or {}).items():
+            if key == 'id' and isinstance(value, (str, int)):
+                request = request.eq('id', str(value))
+            elif (
+                key != '$or'
+                and '.' not in key
+                and not key.startswith('$')
+                and isinstance(value, (str, int, float, bool, type(None)))
+            ):
+                request = request.contains('data', {key: value})
+        response = request.execute()
         return [dict(row.get('data') or {}, id=row.get('id')) for row in (response.data or [])]
 
     async def find_one(self, query: Dict[str, Any], projection: Optional[Dict[str, Any]] = None):
-        for row in self._rows():
+        for row in self._rows(query):
             if _matches(row, query):
                 return _project(row, projection)
         return None
 
     def find(self, query: Optional[Dict[str, Any]] = None, projection: Optional[Dict[str, Any]] = None):
-        rows = self._rows()
+        rows = self._rows(query)
         matched = [row for row in rows if _matches(row, query or {})]
         return SupabaseCursor(matched, projection)
 
@@ -155,7 +166,7 @@ class SupabaseCollection:
             ).execute()
 
     async def count_documents(self, query: Optional[Dict[str, Any]] = None):
-        return sum(1 for row in self._rows() if _matches(row, query or {}))
+        return sum(1 for row in self._rows(query) if _matches(row, query or {}))
 
     async def create_index(self, *args, **kwargs):
         return None

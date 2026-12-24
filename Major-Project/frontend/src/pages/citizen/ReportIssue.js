@@ -14,7 +14,7 @@ import { DEPARTMENTS, DEPARTMENT_META, PRIORITY_META } from '@/lib/constants';
 import { ConfidenceMeter } from '@/components/common/ConfidenceMeter';
 import { PriorityBadge, DepartmentChip } from '@/components/common/Badges';
 import { StylizedCityMap } from '@/components/common/StylizedCityMap';
-import { complaintApi } from '@/lib/api';
+import { complaintApi, warmApi } from '@/lib/api';
 import { fileToCompressedBase64 } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -47,7 +47,10 @@ export default function ReportIssue() {
   const geocodeController = useRef(null);
   const lastGeocodeAt = useRef(0);
 
-  useEffect(() => () => geocodeController.current?.abort(), []);
+  useEffect(() => {
+    warmApi().catch((error) => console.warn('Backend warm-up failed', error));
+    return () => geocodeController.current?.abort();
+  }, []);
 
   const speechSupported = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
@@ -69,6 +72,7 @@ export default function ReportIssue() {
   const handlePhoto = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    warmApi().catch((error) => console.warn('Backend warm-up failed', error));
     try {
       const b64 = await fileToCompressedBase64(file, 768, 0.68);
       setImage(b64);

@@ -4,6 +4,7 @@ const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || 'https://major-project
 export const API_BASE = `${BACKEND_URL}/api`;
 
 const TOKEN_KEY = 'cp_token';
+let warmupRequest = null;
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
@@ -27,6 +28,15 @@ api.interceptors.response.use(
 );
 
 const unwrap = (p) => p.then((r) => r.data);
+
+export const warmApi = () => {
+  if (!warmupRequest) {
+    warmupRequest = api.get('/').then((response) => response.data).finally(() => {
+      warmupRequest = null;
+    });
+  }
+  return warmupRequest;
+};
 
 export const authApi = {
   login: (body) => unwrap(api.post('/auth/login', body)),

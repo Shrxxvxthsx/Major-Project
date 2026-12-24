@@ -10,11 +10,17 @@ class FakeQuery:
     def __init__(self, error=None):
         self.error = error
         self.upsert_payload = None
+        self.filters = []
 
     def select(self, *_args):
         return self
 
     def eq(self, *_args):
+        self.filters.append(('eq', *_args))
+        return self
+
+    def contains(self, *_args):
+        self.filters.append(('contains', *_args))
         return self
 
     def upsert(self, payload, **_kwargs):
@@ -86,6 +92,16 @@ def test_read_failure_is_not_hidden_by_an_in_memory_fallback():
 
     with pytest.raises(ConnectionError, match='Supabase unavailable'):
         asyncio.run(collection.find_one({'email': 'person@example.com'}))
+
+
+def test_find_one_pushes_exact_email_filter_to_supabase():
+    query = FakeQuery()
+    collection = SupabaseCollection(FakeClient(query), 'users')
+
+    assert asyncio.run(collection.find_one({'email': 'person@example.com'})) is None
+
+    assert ('eq', 'collection', 'users') in query.filters
+    assert ('contains', 'data', {'email': 'person@example.com'}) in query.filters
 
 
 def test_failed_user_write_does_not_succeed_from_cache():
